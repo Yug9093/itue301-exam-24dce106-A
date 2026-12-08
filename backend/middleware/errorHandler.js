@@ -1,6 +1,6 @@
 /**
  * Global Express error handler registered last in the middleware pipeline.
- * Maps Mongoose validation/duplicate-key/cast errors to clean HTTP status codes without leaking stack traces.
+ * Maps Mongoose ValidationError, duplicate key (11000), and CastError to structured JSON without stack traces.
  */
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
@@ -21,12 +21,13 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  // Handle Mongoose schema validation errors
+  // Handle Mongoose schema validation errors with a list of field messages
   if (err.name === 'ValidationError') {
-    const firstMessage = Object.values(err.errors || {})[0]?.message || 'Validation failed';
+    const messages = Object.values(err.errors || {}).map((e) => e.message);
     return res.status(400).json({
       success: false,
-      message: firstMessage,
+      message: messages.join('; ') || 'Validation failed',
+      errors: messages,
     });
   }
 

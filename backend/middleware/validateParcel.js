@@ -2,7 +2,7 @@ const ALLOWED_SERVICES = ['standard', 'express'];
 
 /**
  * Validates POST /api/v1/parcels body before any database query is executed.
- * Checks destinationCity (non-empty string), weightKg (finite number > 0), and serviceType.
+ * Checks originHubId, destinationCity (non-empty string), weightKg (0.1 to 30), and serviceType.
  */
 function validateParcel(req, res, next) {
   const { originHubId, destinationCity, weightKg, serviceType } = req.body || {};
@@ -21,14 +21,14 @@ function validateParcel(req, res, next) {
     });
   }
 
-  if (typeof weightKg !== 'number' || !Number.isFinite(weightKg) || weightKg < 0.1 || weightKg > 100) {
+  if (typeof weightKg !== 'number' || !Number.isFinite(weightKg) || weightKg < 0.1 || weightKg > 30) {
     return res.status(400).json({
       success: false,
-      message: 'weightKg must be a valid number between 0.1 and 100',
+      message: 'weightKg must be a valid number between 0.1 and 30',
     });
   }
 
-  if (!ALLOWED_SERVICES.includes(serviceType)) {
+  if (serviceType !== undefined && !ALLOWED_SERVICES.includes(serviceType)) {
     return res.status(400).json({
       success: false,
       message: 'serviceType must be either "standard" or "express"',

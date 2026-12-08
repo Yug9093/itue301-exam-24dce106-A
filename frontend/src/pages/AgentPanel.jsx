@@ -3,10 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
 
-const STATUS_OPTIONS = ['booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'];
+const FLOW = ['booked', 'in-transit', 'out-for-delivery', 'delivered'];
+
+function getNextStatus(currentStatus) {
+  const idx = FLOW.indexOf(currentStatus);
+  if (idx === -1 || idx >= FLOW.length - 1) return null;
+  return FLOW[idx + 1];
+}
 
 /**
- * Lazy-loaded agent dashboard for updating parcel delivery statuses.
+ * Lazy-loaded agent dashboard for advancing parcel delivery statuses along FLOW.
  */
 export default function AgentPanel() {
   const { token, logout } = useAuth();
@@ -45,7 +51,7 @@ export default function AgentPanel() {
     fetchAllParcels();
   }, [fetchAllParcels]);
 
-  const handleStatusChange = async (parcel, nextStatus) => {
+  const handleAdvanceStatus = async (parcel, nextStatus) => {
     const parcelId = parcel._id || parcel.trackingId;
     setUpdatingId(parcelId);
     setError('');
@@ -87,7 +93,7 @@ export default function AgentPanel() {
       <div className="page-header page-header-row">
         <div>
           <h1>Agent Dispatch Panel</h1>
-          <p className="muted">Update parcel delivery status across active routes.</p>
+          <p className="muted">Advance parcels forward through each delivery milestone.</p>
         </div>
         <button type="button" className="btn btn-outline btn-sm" onClick={fetchAllParcels}>
           Refresh Queue
@@ -111,12 +117,13 @@ export default function AgentPanel() {
                 <th>Service</th>
                 <th>Charge</th>
                 <th>Current Status</th>
-                <th>Update Status</th>
+                <th>Next Milestone</th>
               </tr>
             </thead>
             <tbody>
               {parcels.map((parcel) => {
                 const parcelId = parcel._id || parcel.trackingId;
+                const nextStatus = getNextStatus(parcel.status);
                 return (
                   <tr key={parcelId}>
                     <td className="mono">{parcel.trackingId}</td>
@@ -124,20 +131,20 @@ export default function AgentPanel() {
                     <td>{parcel.weightKg} kg</td>
                     <td style={{ textTransform: 'capitalize' }}>{parcel.serviceType}</td>
                     <td>₹{parcel.charge}</td>
-                    <td>{parcel.status}</td>
+                    <td style={{ textTransform: 'capitalize' }}>{parcel.status}</td>
                     <td>
-                      <select
-                        aria-label={`Update status for ${parcel.trackingId}`}
-                        value={parcel.status}
-                        disabled={updatingId === parcelId}
-                        onChange={(e) => handleStatusChange(parcel, e.target.value)}
-                      >
-                        {STATUS_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                      {nextStatus ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={updatingId === parcelId}
+                          onClick={() => handleAdvanceStatus(parcel, nextStatus)}
+                        >
+                          {updatingId === parcelId ? 'Updating...' : `Mark ${nextStatus}`}
+                        </button>
+                      ) : (
+                        <span className="muted">No further moves</span>
+                      )}
                     </td>
                   </tr>
                 );

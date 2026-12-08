@@ -129,6 +129,41 @@ This API reaches **Level 2** because it exposes distinct noun-based resource URI
 
 ---
 
+## Task 4: MongoDB + Mongoose Schema Design, Validation & Business Rules
+
+### Collections & Schema Constraints (`{ timestamps: true }`)
+
+- **`Customer`** (`backend/models/Customer.js`): `name` (required), `email` (required, unique, lowercase, regex-validated), `password` (required, `select: false`), `phone` (String, 10-digit Indian mobile match), `role` (`customer | agent | admin`, default `'customer'`).
+- **`Hub`** (`backend/models/Hub.js`): `name` (required, unique), `city` (required), `pincode` (required, 6-digit regex `/^\d{6}$/`), `isOperational` (Boolean, default `true`). Seeded with 5 hubs including `Rajkot Saurashtra Hub` (`isOperational: false`).
+- **`Parcel`** (`backend/models/Parcel.js`): `trackingId` (required, unique), `customerId` (ref `Customer`, required), `originHubId` (ref `Hub`, required), `destinationCity` (required), `weightKg` (required, `min: 0.1`, `max: 30`), `serviceType` (`standard | express`, default `'standard'`), `charge` (`min: 0`), `status` (`booked | in-transit | out-for-delivery | delivered | cancelled`, default `'booked'`).
+  - Compound index verified via `db.Parcel.getIndexes()`: `{ customerId: 1, createdAt: -1 }` (`customerId_1_createdAt_-1`).
+
+### Business Rules Enforced
+
+- `POST /api/v1/parcels`: returns `400` if `originHubId` does not exist or `isOperational` is `false`; computes `charge` strictly on the server (`Math.round((50 + 20 * weightKg) * (express ? 1.5 : 1))`), ignoring any client-supplied `charge`; generates unique `SP-<timestamp>-<digits>` tracking IDs.
+- `PATCH /api/v1/parcels/:id/cancel`: allowed only when `status === 'booked'` (`400` otherwise; `403` if not owner).
+- `PATCH /api/v1/parcels/:id/status`: enforces strict forward-only transitions along `FLOW = ['booked', 'in-transit', 'out-for-delivery', 'delivered']` (`newIndex === currentIndex + 1`); backward or skipped transitions return `400`.
+- `GET /api/v1/parcels/my`: filters by `req.user.id`, sorts newest first (`{ createdAt: -1 }`), and uses `.populate('originHubId', 'name city')`.
+
+### Mapped Database Error Responses (Observed)
+
+1. **`ValidationError` → `400`** (invalid registration payload with `name: "A"`, `email: "bad-email"`, `phone: "12345"`):
+   ```json
+   {
+     "success": false,
+     "message": "Name must be at least 2 characters; Please provide a valid email address; Phone must be a valid 10-digit Indian mobile number",
+     "errors": [
+       "Name must be at least 2 characters",
+       "Please provide a valid email address",
+       "Phone must be a valid 10-digit Indian mobile number"
+     ]
+   }
+   ```
+2. **Duplicate Key (`code: 11000`) → `409`**: `{ "success": false, "message": "An account with this email already exists" }` (or `"Duplicate value for <field>"`).
+3. **`CastError` → `400`** (`PATCH /api/v1/hubs/not-a-valid-objectid`): `{ "success": false, "message": "Invalid _id format" }`.
+
+---
+
 ## Task 5: Caching & Asynchronous EventEmitter Evidence
 
 *(To be populated once Task 5 is implemented and measured.)*

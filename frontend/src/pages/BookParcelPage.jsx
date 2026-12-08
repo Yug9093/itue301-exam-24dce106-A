@@ -172,7 +172,7 @@ export default function BookParcelPage() {
                 type="number"
                 step="0.1"
                 min="0.1"
-                max="100"
+                max="30"
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
                 placeholder="e.g., 2"
