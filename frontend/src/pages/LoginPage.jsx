@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
 
@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
  * Authentication page supporting customer/agent login and new customer registration.
  */
 export default function LoginPage() {
-  const { token, customer, role, login } = useAuth();
+  const { token, role, login } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState('login');
@@ -17,6 +17,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Prevent authenticated users from forcefully accessing "/" or "/login"
+  if (token) {
+    return <Navigate to={role === 'agent' ? '/agent' : '/my-parcels'} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -65,12 +70,6 @@ export default function LoginPage() {
             Book shipments, track parcel milestones in real time, and manage dispatches.
           </p>
         </div>
-
-        {token && (
-          <div className="alert alert-info">
-            Signed in as <strong>{customer?.name || customer?.email}</strong> ({role}).
-          </div>
-        )}
 
         <div className="auth-tabs" role="tablist">
           <button

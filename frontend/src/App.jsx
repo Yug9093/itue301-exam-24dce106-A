@@ -23,6 +23,7 @@ export default function App() {
             <Suspense fallback={<div className="loading-state">Loading agent tools…</div>}>
               <Routes>
                 <Route path="/" element={<LoginPage />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route
                   path="/book"
                   element={
