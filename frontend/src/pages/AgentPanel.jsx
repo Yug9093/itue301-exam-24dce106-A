@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 const STATUS_OPTIONS = ['booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'];
 
@@ -9,7 +9,9 @@ const STATUS_OPTIONS = ['booked', 'in-transit', 'out-for-delivery', 'delivered',
  * Lazy-loaded agent dashboard for updating parcel delivery statuses.
  */
 export default function AgentPanel() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [parcels, setParcels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -19,9 +21,14 @@ export default function AgentPanel() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/parcels`, {
+      const res = await fetch(`${API_BASE_URL}/parcels`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.message || 'Failed to load dispatch queue');
@@ -32,17 +39,18 @@ export default function AgentPanel() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, logout, navigate]);
 
   useEffect(() => {
     fetchAllParcels();
   }, [fetchAllParcels]);
 
-  const handleStatusChange = async (trackingId, nextStatus) => {
-    setUpdatingId(trackingId);
+  const handleStatusChange = async (parcel, nextStatus) => {
+    const parcelId = parcel._id || parcel.trackingId;
+    setUpdatingId(parcelId);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/parcels/${trackingId}/status`, {
+      const res = await fetch(`${API_BASE_URL}/parcels/${parcelId}/status`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -50,12 +58,22 @@ export default function AgentPanel() {
         },
         body: JSON.stringify({ status: nextStatus }),
       });
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.message || 'Failed to update parcel status');
       }
+      const updated = data.parcel || data;
       setParcels((prev) =>
-        prev.map((p) => (p.trackingId === trackingId ? { ...p, status: nextStatus } : p))
+        prev.map((p) =>
+          p._id === parcel._id || p.trackingId === parcel.trackingId
+            ? { ...p, ...updated, status: updated.status || nextStatus }
+            : p
+        )
       );
     } catch (err) {
       setError(err.message || 'Status update failed');
@@ -97,30 +115,33 @@ export default function AgentPanel() {
               </tr>
             </thead>
             <tbody>
-              {parcels.map((parcel) => (
-                <tr key={parcel.trackingId || parcel._id}>
-                  <td className="mono">{parcel.trackingId}</td>
-                  <td>{parcel.destinationCity}</td>
-                  <td>{parcel.weightKg} kg</td>
-                  <td style={{ textTransform: 'capitalize' }}>{parcel.serviceType}</td>
-                  <td>₹{parcel.charge}</td>
-                  <td>{parcel.status}</td>
-                  <td>
-                    <select
-                      aria-label={`Update status for ${parcel.trackingId}`}
-                      value={parcel.status}
-                      disabled={updatingId === parcel.trackingId}
-                      onChange={(e) => handleStatusChange(parcel.trackingId, e.target.value)}
-                    >
-                      {STATUS_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
+              {parcels.map((parcel) => {
+                const parcelId = parcel._id || parcel.trackingId;
+                return (
+                  <tr key={parcelId}>
+                    <td className="mono">{parcel.trackingId}</td>
+                    <td>{parcel.destinationCity}</td>
+                    <td>{parcel.weightKg} kg</td>
+                    <td style={{ textTransform: 'capitalize' }}>{parcel.serviceType}</td>
+                    <td>₹{parcel.charge}</td>
+                    <td>{parcel.status}</td>
+                    <td>
+                      <select
+                        aria-label={`Update status for ${parcel.trackingId}`}
+                        value={parcel.status}
+                        disabled={updatingId === parcelId}
+                        onChange={(e) => handleStatusChange(parcel, e.target.value)}
+                      >
+                        {STATUS_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -128,4 +149,3 @@ export default function AgentPanel() {
     </section>
   );
 }
-

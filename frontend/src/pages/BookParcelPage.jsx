@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 /**
  * Controlled booking form with live derived charge estimation:
  * charge = round((50 + 20 * weightKg) * (express ? 1.5 : 1)).
  */
 export default function BookParcelPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [originHubId, setOriginHubId] = useState('');
@@ -39,9 +38,14 @@ export default function BookParcelPage() {
       setHubsLoading(true);
       setHubsError('');
       try {
-        const res = await fetch(`${API_BASE}/hubs`, {
+        const res = await fetch(`${API_BASE_URL}/hubs`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
+        if (res.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.message || 'Failed to load operational hubs');
@@ -49,8 +53,8 @@ export default function BookParcelPage() {
         const hubList = Array.isArray(data) ? data : data.hubs || [];
         if (!ignore) {
           setHubs(hubList);
-          if (hubList.length > 0 && !originHubId) {
-            setOriginHubId(hubList[0]._id);
+          if (hubList.length > 0) {
+            setOriginHubId((prev) => prev || hubList[0]._id);
           }
         }
       } catch (err) {
@@ -68,7 +72,7 @@ export default function BookParcelPage() {
     return () => {
       ignore = true;
     };
-  }, [token]);
+  }, [token, logout, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,7 +81,7 @@ export default function BookParcelPage() {
     setSubmitting(true);
 
     try {
-      const res = await fetch(`${API_BASE}/parcels`, {
+      const res = await fetch(`${API_BASE_URL}/parcels`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,6 +94,12 @@ export default function BookParcelPage() {
           serviceType,
         }),
       });
+
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -214,4 +224,3 @@ export default function BookParcelPage() {
     </section>
   );
 }
-

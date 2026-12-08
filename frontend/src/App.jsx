@@ -20,7 +20,7 @@ export default function App() {
         <div className="app-shell">
           <NavBar />
           <main className="main-content">
-            <Suspense fallback={<div className="loading-state">Loading panel...</div>}>
+            <Suspense fallback={<div className="loading-state">Loading agent tools…</div>}>
               <Routes>
                 <Route path="/" element={<LoginPage />} />
                 <Route

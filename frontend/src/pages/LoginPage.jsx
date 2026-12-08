@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
-
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 /**
  * Authentication page supporting customer/agent login and new customer registration.
@@ -25,7 +24,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const endpoint = mode === 'login' ? `${API_BASE}/auth/login` : `${API_BASE}/auth/register`;
+      const endpoint = mode === 'login' ? `${API_BASE_URL}/auth/login` : `${API_BASE_URL}/auth/register`;
       const payload =
         mode === 'login'
           ? { email, password }
@@ -159,4 +158,3 @@ export default function LoginPage() {
     </section>
   );
 }
-
