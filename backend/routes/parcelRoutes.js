@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const Hub = require('../models/Hub');
+const Customer = require('../models/Customer');
 const Parcel = require('../models/Parcel');
+const parcelEvents = require('../events/parcelEvents');
 const authGuard = require('../middleware/authGuard');
 const authorize = require('../middleware/authorize');
 const validateParcel = require('../middleware/validateParcel');
@@ -74,6 +76,15 @@ router.post('/', authGuard, authorize('customer'), validateParcel, async (req, r
       serviceType,
       charge,
       status: 'booked',
+    });
+
+    const customer = await Customer.findById(req.user.id).select('email').lean();
+
+    // Emit parcel-booked asynchronously without blocking the 201 HTTP response
+    parcelEvents.emit('parcel-booked', {
+      trackingId: parcel.trackingId,
+      destinationCity: parcel.destinationCity,
+      email: customer?.email || '',
     });
 
     return res.status(201).json({

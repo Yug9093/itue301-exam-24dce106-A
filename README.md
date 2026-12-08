@@ -164,6 +164,35 @@ This API reaches **Level 2** because it exposes distinct noun-based resource URI
 
 ---
 
-## Task 5: Caching & Asynchronous EventEmitter Evidence
+## Task 5: Caching, Event-Driven Asynchronous Processing & Scaling Analysis
 
-*(To be populated once Task 5 is implemented and measured.)*
+### (a) In-Memory Caching (`node-cache`)
+
+- `GET /api/v1/hubs` caches the MongoDB hub list under key `'hubs:all'` in `backend/cache/hubCache.js` with a **60-second TTL** and sets `X-Cache: MISS` (database read) or `X-Cache: HIT` (memory read).
+- `PATCH /api/v1/hubs/:id` calls `hubCache.del('hubs:all')` after saving, forcing the next `GET /api/v1/hubs` request to be a `MISS` with fresh data.
+
+### (b) Response-Time Evidence (`GET /api/v1/hubs`, `requestLogger` measurements)
+
+| Run | `MISS` (`X-Cache: MISS`) | `HIT` (`X-Cache: HIT`) |
+| --- | --- | --- |
+| Run 1 | `4.06 ms` | `0.70 ms` |
+| Run 2 (after `PATCH /hubs/:id`) | `1.90 ms` | `0.51 ms` |
+| Run 3 (after `PATCH /hubs/:id`) | `2.10 ms` | `0.47 ms` |
+| **Average** | **`2.69 ms`** | **`0.56 ms`** |
+
+Cache hits are roughly **4.8× faster** (`0.56 ms` vs `2.69 ms`) because `node-cache` serves the serialized hub array directly from RAM without executing a MongoDB query or BSON-to-JS conversion.
+
+### (c) Event-Driven Background Work (`EventEmitter`)
+
+- `backend/events/parcelEvents.js` exports a singleton `ParcelEmitter` extending Node's `EventEmitter`; `backend/listeners/notificationListener.js` is registered once in `server.js` and handles `'parcel-booked'` with a 2-second simulated SMS delay and `try/catch` error isolation.
+- Observed server console output proving `POST /api/v1/parcels` returns `201` immediately (`10.78 ms`) before `[NOTIFY] done` logs 2 seconds later:
+
+```text
+[NOTIFY] start [2026-12-08T08:55:35.198Z] trackingId=SP-MXEGS10A-9996 destination=Vadodara email=t5_1796720134994@example.com
+[POST] [/api/v1/parcels] [201] [10.78 ms]
+[NOTIFY] done [2026-12-08T08:55:37.209Z] trackingId=SP-MXEGS10A-9996 email=t5_1796720134994@example.com
+```
+
+### (d) Scaling Analysis (3 Load-Balanced Backend Instances)
+
+With 3 backend instances behind a load balancer, per-process `node-cache` leads to inconsistent stale reads because invalidating `'hubs:all'` on one instance leaves the other two instances serving outdated hub states until their 60s TTL expires; it should be replaced with a **shared distributed cache like Redis**. Similarly, an in-process `EventEmitter` isolates jobs to one instance's RAM so events are lost if that process crashes or restarts and cannot be load-balanced across workers; it should be replaced with a **durable external message queue/broker such as RabbitMQ or BullMQ (backed by Redis)**. Externalizing both cache state and background job queues enforces **stateless service design**, allowing any replica behind the load balancer to handle any request identically and scale horizontally.

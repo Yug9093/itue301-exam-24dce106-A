@@ -9,11 +9,14 @@ const authRoutes = require('./routes/authRoutes');
 const hubRoutes = require('./routes/hubRoutes');
 const parcelRoutes = require('./routes/parcelRoutes');
 
+// Register asynchronous parcel event listeners once at startup
+require('./listeners/notificationListener');
+
 const app = express();
 
 // Global middleware pipeline: logger -> CORS -> JSON body parser -> routers -> 404 -> global error handler
 app.use(requestLogger);
-app.use(cors());
+app.use(cors({ exposedHeaders: ['X-Cache'] }));
 app.use(express.json());
 
 // API v1 routers
